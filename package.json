@@ -27,7 +27,8 @@
       "node_modules/**/*"
     ],
     "asarUnpack": [
-      "electron/ocr.py"
+      "electron/ocr.py",
+      "public/**/*"
     ],
     "win": {
       "target": [

@@ -41,7 +41,11 @@ function startLocalServer(onImageReceived) {
   const IP = getLocalIpAddress();
 
   // Serve static files from the 'public' directory
-  app.use(express.static(path.join(__dirname, '../public')));
+  let publicPath = path.join(__dirname, '../public');
+  if (publicPath.includes('app.asar')) {
+    publicPath = publicPath.replace('app.asar', 'app.asar.unpacked');
+  }
+  app.use(express.static(publicPath));
 
   io.on('connection', (socket) => {
     console.log('Mobile device connected to WebSocket');
