@@ -62,6 +62,14 @@ function startLocalServer(onImageReceived) {
     });
   });
 
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.warn(`[Camera Server] Port ${PORT} already in use, reusing active server instance.`);
+    } else {
+      console.error('[Camera Server] Error:', err);
+    }
+  });
+
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`Mobile Camera Web Server running at https://${IP}:${PORT}`);
   });

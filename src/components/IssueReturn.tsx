@@ -10,7 +10,7 @@ export function IssueReturn() {
   const [scannedImage, setScannedImage] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [rawOcrText, setRawOcrText] = useState('');
-  const [extractedData, setExtractedData] = useState({ studentId: '', studentName: '', bookIsbn: '' });
+  const [extractedData, setExtractedData] = useState({ studentId: '', studentName: '', validUpto: '', bookIsbn: '' });
   const [activeTab, setActiveTab] = useState<'issue' | 'return'>('issue');
 
   // Form State
@@ -137,27 +137,29 @@ export function IssueReturn() {
         setExtractedData({
             studentId: foundStudentId,
             studentName: foundStudentName,
+            validUpto: '',
             bookIsbn: foundBookIsbn
         });
       } else {
         // PaddleOCR (Python IPC) implementation
         const result = await ipcRenderer.invoke('process-smart-ocr', base64Image);
-        if (result.success) {
+        if (result && result.success && result.data) {
           setRawOcrText(JSON.stringify(result.data, null, 2));
           setExtractedData({
             studentId: result.data.studentId || '',
             studentName: result.data.studentName || '',
+            validUpto: result.data.validUpto || '',
             bookIsbn: result.data.bookIsbn || ''
           });
         } else {
-          console.error("PaddleOCR Error:", result.error);
-          setRawOcrText(`Error: ${result.error}`);
-          alert("Smart OCR failed: " + (result.error || "Unknown error"));
+          console.error("PaddleOCR Error:", result?.error);
+          setRawOcrText(`[PaddleOCR Error]\n${result?.error || 'Failed to process image with PaddleOCR'}`);
+          alert("PaddleOCR Error: " + (result?.error || "Failed to process image with PaddleOCR"));
         }
       }
     } catch (err) {
       console.error("OCR Error:", err);
-      alert("OCR processing failed. " + err);
+      alert("OCR Error: " + err);
     } finally {
       setIsProcessing(false);
     }
@@ -206,7 +208,7 @@ export function IssueReturn() {
       setStudentName('');
       setBookId('');
       setScannedImage(null);
-      setExtractedData({ studentId: '', studentName: '', bookIsbn: '' });
+      setExtractedData({ studentId: '', studentName: '', validUpto: '', bookIsbn: '' });
       setRawOcrText('');
 
     } catch (err) {
@@ -218,11 +220,11 @@ export function IssueReturn() {
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 h-full flex flex-col gap-6 p-2">
       <div>
-        <h2 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-primary to-accent flex items-center gap-3">
+        <h2 className="text-3xl font-extrabold text-gray-900 dark:text-white flex items-center gap-3">
           <QrCode className="text-primary w-8 h-8" />
           Issue & Return
         </h2>
-        <p className="text-gray-500 dark:text-gray-400 mt-1 font-medium">Smart Smartphone Camera Integration & Offline OCR</p>
+        <p className="text-gray-600 dark:text-gray-300 mt-1 font-medium">Smart Smartphone Camera Integration & Offline OCR</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 h-full min-h-0">
@@ -235,25 +237,25 @@ export function IssueReturn() {
           <div className="bg-gradient-to-br from-primary to-accent p-4 rounded-2xl mb-6 shadow-lg shadow-primary/30 relative z-10">
             <Camera className="w-10 h-10 text-white" />
           </div>
-          <h3 className="text-2xl font-bold text-gray-800 dark:text-white mb-3 relative z-10">Smartphone Scanner</h3>
-          <p className="text-gray-500 dark:text-gray-300 max-w-sm mb-8 text-sm leading-relaxed relative z-10">
+          <h3 className="text-2xl font-extrabold text-gray-900 dark:text-white mb-3 relative z-10">Smartphone Scanner</h3>
+          <p className="text-gray-600 dark:text-gray-300 max-w-sm mb-8 text-sm leading-relaxed relative z-10 font-medium">
             Scan this QR code with your phone (on the same Wi-Fi) to turn it into a wireless AI document scanner.
           </p>
 
-          <div className="bg-white p-5 rounded-3xl shadow-xl shadow-black/5 mb-8 border border-gray-100 flex items-center justify-center relative z-10 transform transition-transform hover:scale-105 duration-300">
+          <div className="bg-white p-5 rounded-3xl shadow-xl shadow-black/5 mb-8 border border-gray-200 flex items-center justify-center relative z-10 transform transition-transform hover:scale-105 duration-300">
             {serverUrl ? (
               <div className="flex flex-col items-center">
                 <QRCodeSVG value={serverUrl} size={180} />
-                <p className="mt-5 font-mono text-xs font-semibold text-primary bg-primary/10 px-3 py-1.5 rounded-full">{serverUrl}</p>
+                <p className="mt-5 font-mono text-xs font-bold text-primary bg-primary/10 px-3.5 py-1.5 rounded-full">{serverUrl}</p>
               </div>
             ) : (
               <div className="w-[180px] h-[180px] animate-pulse bg-gray-100 rounded-2xl flex items-center justify-center">
-                <span className="text-gray-400 text-sm font-medium">Starting server...</span>
+                <span className="text-gray-500 text-sm font-medium">Starting server...</span>
               </div>
             )}
           </div>
 
-          <div className="text-xs text-gray-400 dark:text-gray-500 font-semibold tracking-wider uppercase relative z-10 flex items-center gap-2">
+          <div className="text-xs text-gray-500 dark:text-gray-400 font-bold tracking-wider uppercase relative z-10 flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
             100% Offline • Zero Internet • Secure
           </div>
@@ -290,6 +292,7 @@ export function IssueReturn() {
                     <div className="space-y-1.5 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white/40 dark:bg-black/20 p-3 rounded-xl border border-white/30 dark:border-white/5">
                       <p><span className="text-gray-400 dark:text-gray-500">ID:</span> {extractedData.studentId || <span className="text-gray-300 italic">Not found</span>}</p>
                       {activeTab === 'issue' && <p><span className="text-gray-400 dark:text-gray-500">Name:</span> {extractedData.studentName || <span className="text-gray-300 italic">Not found</span>}</p>}
+                      {extractedData.validUpto && <p><span className="text-gray-400 dark:text-gray-500">Valid Upto:</span> <span className="text-amber-500 font-semibold">{extractedData.validUpto}</span></p>}
                       <p><span className="text-gray-400 dark:text-gray-500">ISBN:</span> {extractedData.bookIsbn || <span className="text-gray-300 italic">Not found</span>}</p>
                     </div>
                   )}

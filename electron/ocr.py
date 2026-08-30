@@ -10,18 +10,23 @@ sys.stdout = sys.stderr
 
 try:
     from paddleocr import PaddleOCR
-    # Initialize PaddleOCR (using use_textline_orientation instead of use_angle_cls for newer versions)
     ocr = PaddleOCR(use_textline_orientation=True, lang='en')
-except ImportError as e:
+except Exception as e:
     ocr = None
     print(f"PaddleOCR import error: {e}", file=sys.stderr)
 
+try:
+    import easyocr
+    easy_reader = easyocr.Reader(['en'], gpu=False)
+except Exception as e:
+    easy_reader = None
+    print(f"EasyOCR import error: {e}", file=sys.stderr)
+
 def process_image(base64_str):
-    if not ocr:
-        # Fallback simulation if PaddleOCR is not installed during development
+    if not ocr and not easy_reader:
         return {
             "success": False,
-            "error": "PaddleOCR is not installed in the python environment. Please run 'pip install paddlepaddle paddleocr'."
+            "error": "Neither PaddleOCR nor EasyOCR is installed in Python. Please run 'pip install paddlepaddle paddleocr easyocr'."
         }
 
     try:
@@ -30,53 +35,78 @@ def process_image(base64_str):
             base64_str = base64_str.split(',')[1]
         
         img_data = base64.b64decode(base64_str)
-        img_path = "temp_ocr_image.jpg"
+        import tempfile
+        img_path = os.path.join(tempfile.gettempdir(), f"temp_ocr_{os.getpid()}.jpg")
         
         with open(img_path, "wb") as f:
             f.write(img_data)
             
-        # Run PaddleOCR
-        result = ocr.ocr(img_path, cls=True)
-        
-        # Cleanup
-        if os.path.exists(img_path):
-            os.remove(img_path)
-
-        # Extract text lines
         text_lines = []
-        if result and result[0]:
-            for line in result[0]:
-                text_lines.append(line[1][0])
-                
+        
+        try:
+            # 1. Primary Engine: PaddleOCR
+            if ocr:
+                try:
+                    p_res = ocr.ocr(img_path)
+                    if p_res and p_res[0]:
+                        for line in p_res[0]:
+                            text_lines.append(line[1][0])
+                except Exception as p_err:
+                    print(f"PaddleOCR error: {p_err}", file=sys.stderr)
+
+            # 2. Secondary Engine for Cursive Handwriting: EasyOCR
+            if easy_reader:
+                try:
+                    e_res = easy_reader.readtext(img_path, detail=0)
+                    if e_res:
+                        for text_item in e_res:
+                            if text_item not in text_lines:
+                                text_lines.append(text_item)
+                except Exception as e_err:
+                    print(f"EasyOCR error: {e_err}", file=sys.stderr)
+
+        finally:
+            # Always Cleanup temp file
+            if os.path.exists(img_path):
+                try:
+                    os.remove(img_path)
+                except Exception:
+                    pass
+
         full_text = " ".join(text_lines)
         
-        # Smart Data Extraction Logic
+        # Smart Data Extraction Logic Tailored for College Library Cards (e.g. Dr. Virendra Swarup Institute)
         student_id = ""
         student_name = ""
+        valid_upto = ""
         book_isbn = ""
         
-        # 1. Card No Extraction
-        card_match = re.search(r'Card\s*No\.?\s*[:\-]?\s*([^\n\s]+)', full_text, re.IGNORECASE)
+        # 1. Card No Extraction (e.g. "CA / 2024 sec-H" or "BCA / 2024 SEC - H")
+        card_match = re.search(r'Card\s*No\.?\s*[:\-]?\s*([A-Za-z0-9\/\s\-\.]+?)(?=\s*Valid|\s*Name|\s*Student|$)', full_text, re.IGNORECASE)
         if card_match:
-            student_id = card_match.group(1).strip()
+            student_id = re.sub(r'\s+', ' ', card_match.group(1).strip())
         else:
-            fallback = re.search(r'(STU-\d{4,}|BCA\/\d{4}\/[^\n\s]+)', full_text, re.IGNORECASE)
+            fallback = re.search(r'(STU-\d{4,}|BCA\/\d{4}\/[^\n\s]+|[A-Z]{2,4}\s*\/\s*\d{4}\s*[A-Z0-9\-\s]+|\b\d{4,10}\b)', full_text, re.IGNORECASE)
             if fallback:
-                student_id = fallback.group(1).strip()
+                student_id = re.sub(r'\s+', ' ', fallback.group(0).strip())
                 
-        # 2. Name Extraction
-        name_match = re.search(r'Name\s*[:\-]?\s*([A-Za-z\s]+)', full_text, re.IGNORECASE)
+        # 2. Valid Upto Extraction (e.g. "July 2024 to June 2027")
+        valid_match = re.search(r'Valid\s*Upto\s*[:\-]?\s*([A-Za-z0-9\s\-]+?)(?=\s*Name|\s*Student|\s*Librarian|\s*Card|$)', full_text, re.IGNORECASE)
+        if valid_match:
+            valid_upto = re.sub(r'\s+', ' ', valid_match.group(1).strip())
+
+        # 3. Name Extraction (e.g. "SMRADDHI SRIVASTAVA")
+        name_match = re.search(r'Name\s*[:\-]?\s*([A-Za-z\s]+?)(?=\s*Student|\s*Librarian|\s*Director|\s*Valid|\s*Card|$)', full_text, re.IGNORECASE)
         if name_match:
-            # Clean up the name by grabbing the first 2-3 words
-            name_parts = name_match.group(1).strip().split()
-            student_name = " ".join(name_parts[:2]) # E.g. Ayush Tripathi
+            raw_name = name_match.group(1).strip()
+            name_parts = [w for w in raw_name.split() if w.upper() not in ['STUDENT', 'FACULTY', 'LIBRARIAN', 'DIRECTOR', 'VALID', 'UPTO']]
+            student_name = " ".join(name_parts[:3])
             
-        # 3. ISBN Extraction
+        # 4. ISBN Extraction
         isbn_match = re.search(r'(?:ISBN(?:-1[03])?:? )?(?=[0-9X]{10}$|(?=(?:[0-9]+[- ]){3})[- 0-9X]{13}$|97[89][0-9]{10}$|(?=(?:[0-9]+[- ]){4})[- 0-9]{17}$)(?:97[89][- ]?)?[0-9]{1,5}[- ]?[0-9]+[- ]?[0-9]+[- ]?[0-9X]', full_text, re.IGNORECASE)
         if isbn_match:
             book_isbn = re.sub(r'[^0-9X]', '', isbn_match.group(0))
         elif not book_isbn:
-            # Fallback plain 10-13 digit number
             basic_isbn = re.search(r'\b\d{10,13}\b', full_text)
             if basic_isbn:
                 book_isbn = basic_isbn.group(0)
@@ -86,6 +116,7 @@ def process_image(base64_str):
             "data": {
                 "studentId": student_id,
                 "studentName": student_name,
+                "validUpto": valid_upto,
                 "bookIsbn": book_isbn
             },
             "raw": full_text
@@ -99,10 +130,15 @@ def process_image(base64_str):
 
 if __name__ == "__main__":
     # Read base64 string from stdin
-    # We must read from sys.stdin, but since we redirected sys.stdout, we need to print JSON to original_stdout
     input_data = sys.stdin.read().strip()
     if input_data:
         result = process_image(input_data)
-        print(json.dumps(result), file=original_stdout)
+        original_stdout.write("---JSON_START---\n")
+        original_stdout.write(json.dumps(result) + "\n")
+        original_stdout.write("---JSON_END---\n")
+        original_stdout.flush()
     else:
-        print(json.dumps({"success": False, "error": "No input provided"}), file=original_stdout)
+        original_stdout.write("---JSON_START---\n")
+        original_stdout.write(json.dumps({"success": False, "error": "No input provided"}) + "\n")
+        original_stdout.write("---JSON_END---\n")
+        original_stdout.flush()

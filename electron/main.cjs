@@ -37,11 +37,11 @@ function createWindow() {
     mainWindow.show();
   });
 
-  const isDev = !app.isPackaged;
+  const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
   
   if (isDev) {
     mainWindow.loadURL('http://localhost:5173');
-    // mainWindow.webContents.openDevTools(); // Uncomment to open devtools on launch
+    mainWindow.webContents.openDevTools(); // Automatically open Chrome DevTools in Dev mode
   } else {
     mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
   }
@@ -63,12 +63,29 @@ app.whenReady().then(() => {
     }
   });
 
-  // 3. Expose Server Info (IP and Port) to the frontend via IPC
+  // 3. Auto-detect & Auto-install missing Python OCR dependencies (PaddleOCR)
+  const { exec } = require('child_process');
+  exec('python -c "import paddleocr"', (error) => {
+    if (error) {
+      console.log('[Auto-Setup] PaddleOCR not found in Python. Auto-installing dependencies via pip...');
+      exec('python -m pip install paddlepaddle paddleocr easyocr', (instErr) => {
+        if (instErr) {
+          console.error('[Auto-Setup] Auto-installation failed:', instErr);
+        } else {
+          console.log('[Auto-Setup] PaddleOCR & EasyOCR installed successfully!');
+        }
+      });
+    } else {
+      console.log('[Auto-Setup] PaddleOCR is ready and installed!');
+    }
+  });
+
+  // 4. Expose Server Info (IP and Port) to the frontend via IPC
   ipcMain.handle('get-server-info', () => {
     return { ip: serverInfo.ip, port: serverInfo.port };
   });
   
-  // 4. Create the Main Window
+  // 5. Create the Main Window
   createWindow();
 
   app.on('activate', function () {
@@ -97,11 +114,12 @@ ipcMain.handle('get-available-books', () => {
   try {
     // Calculates available stock by subtracting issued (unreturned) books from total quantity
     const stmt = db.prepare(`
-      SELECT b.id, b.title, b.isbn, b.quantity,
-             (b.quantity - (SELECT COUNT(*) FROM transactions t WHERE t.book_id = b.id AND t.return_date IS NULL)) as available_stock
-      FROM books b
-      HAVING available_stock > 0
-      ORDER BY b.title ASC
+      SELECT * FROM (
+        SELECT b.id, b.title, b.isbn, b.quantity,
+               (b.quantity - (SELECT COUNT(*) FROM transactions t WHERE t.book_id = b.id AND t.return_date IS NULL)) as available_stock
+        FROM books b
+      ) WHERE available_stock > 0
+      ORDER BY title ASC
     `);
     return stmt.all();
   } catch (error) {
@@ -306,11 +324,18 @@ ipcMain.handle('process-smart-ocr', async (event, base64Image) => {
     
     pythonProcess.on('close', (code) => {
       try {
-        const parsed = JSON.parse(resultData);
+        let jsonStr = resultData;
+        if (resultData.includes('---JSON_START---')) {
+          const match = resultData.match(/---JSON_START---\s*([\s\S]*?)\s*---JSON_END---/);
+          if (match) {
+            jsonStr = match[1];
+          }
+        }
+        const parsed = JSON.parse(jsonStr);
         resolve(parsed);
       } catch (err) {
         console.error("Failed to parse Python OCR output:", resultData);
-        resolve({ success: false, error: 'Python OCR crashed or returned invalid output', raw: resultData });
+        resolve({ success: false, error: 'Python OCR output parse error: ' + err.message, raw: resultData });
       }
     });
 
