@@ -9,7 +9,7 @@ interface LayoutProps {
 
 export function Layout({ currentTab, setCurrentTab, children }: LayoutProps) {
   return (
-    <div className="flex h-screen w-full bg-gray-50 dark:bg-slate-900 overflow-hidden">
+    <div className="flex h-screen w-full mesh-bg overflow-hidden">
       <Sidebar currentTab={currentTab} setCurrentTab={setCurrentTab} />
       
       <main className="flex-1 h-full flex flex-col overflow-hidden relative">

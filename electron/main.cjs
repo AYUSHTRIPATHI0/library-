@@ -288,7 +288,11 @@ ipcMain.handle('process-smart-ocr', async (event, base64Image) => {
     
     // In production, you would point to a bundled python environment
     // For now, we assume python3 is installed.
-    const pythonProcess = spawn('python3', [path.join(__dirname, 'ocr.py')]);
+    let scriptPath = path.join(__dirname, 'ocr.py');
+    if (scriptPath.includes('app.asar')) {
+      scriptPath = scriptPath.replace('app.asar', 'app.asar.unpacked');
+    }
+    const pythonProcess = spawn('python', [scriptPath]);
     
     let resultData = '';
     

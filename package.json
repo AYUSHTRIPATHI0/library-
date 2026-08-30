@@ -22,7 +22,12 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
-      "package.json"
+      "public/**/*",
+      "package.json",
+      "node_modules/**/*"
+    ],
+    "asarUnpack": [
+      "electron/ocr.py"
     ],
     "win": {
       "target": [
@@ -65,7 +70,7 @@
     "autoprefixer": "^10.5.4",
     "concurrently": "^9.2.4",
     "cross-env": "^10.1.0",
-    "electron": "^22.3.27",
+    "electron": "^33.4.11",
     "electron-builder": "^26.15.3",
     "electron-rebuild": "^3.2.9",
     "oxlint": "^1.79.0",

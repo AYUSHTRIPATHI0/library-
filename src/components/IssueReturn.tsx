@@ -216,53 +216,62 @@ export function IssueReturn() {
   };
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 h-full flex flex-col gap-6">
+    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 h-full flex flex-col gap-6 p-2">
       <div>
-        <h2 className="text-3xl font-bold text-gray-800 dark:text-gray-100 flex items-center gap-3">
+        <h2 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-primary to-accent flex items-center gap-3">
           <QrCode className="text-primary w-8 h-8" />
           Issue & Return
         </h2>
-        <p className="text-gray-500 mt-1">Smart Smartphone Camera Integration & Offline OCR</p>
+        <p className="text-gray-500 dark:text-gray-400 mt-1 font-medium">Smart Smartphone Camera Integration & Offline OCR</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 h-full min-h-0">
         
         {/* Smartphone Scanner Section */}
-        <div className="glass p-8 rounded-3xl shadow-sm border border-gray-100 dark:border-gray-800 flex flex-col items-center justify-center text-center">
-          <div className="bg-primary/10 p-4 rounded-full mb-4">
-            <Camera className="w-10 h-10 text-primary" />
+        <div className="glass p-8 rounded-[32px] flex flex-col items-center justify-center text-center relative overflow-hidden group">
+          {/* Subtle animated background glow */}
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 bg-primary/10 rounded-full blur-3xl group-hover:bg-primary/20 transition-all duration-700"></div>
+          
+          <div className="bg-gradient-to-br from-primary to-accent p-4 rounded-2xl mb-6 shadow-lg shadow-primary/30 relative z-10">
+            <Camera className="w-10 h-10 text-white" />
           </div>
-          <h3 className="text-2xl font-bold text-gray-800 dark:text-gray-200 mb-2">Smartphone Scanner</h3>
-          <p className="text-gray-500 max-w-sm mb-6">
-            Scan this QR code with your phone (on the same Wi-Fi) to turn it into a wireless document scanner.
+          <h3 className="text-2xl font-bold text-gray-800 dark:text-white mb-3 relative z-10">Smartphone Scanner</h3>
+          <p className="text-gray-500 dark:text-gray-300 max-w-sm mb-8 text-sm leading-relaxed relative z-10">
+            Scan this QR code with your phone (on the same Wi-Fi) to turn it into a wireless AI document scanner.
           </p>
 
-          <div className="bg-white p-4 rounded-2xl shadow-inner mb-6 border-2 border-dashed border-gray-300 flex items-center justify-center">
-            {/* Real QR Code using qrcode.react */}
+          <div className="bg-white p-5 rounded-3xl shadow-xl shadow-black/5 mb-8 border border-gray-100 flex items-center justify-center relative z-10 transform transition-transform hover:scale-105 duration-300">
             {serverUrl ? (
               <div className="flex flex-col items-center">
-                <QRCodeSVG value={serverUrl} size={160} />
-                <p className="mt-4 font-mono text-sm font-semibold text-primary">{serverUrl}</p>
+                <QRCodeSVG value={serverUrl} size={180} />
+                <p className="mt-5 font-mono text-xs font-semibold text-primary bg-primary/10 px-3 py-1.5 rounded-full">{serverUrl}</p>
               </div>
             ) : (
-              <div className="w-40 h-40 animate-pulse bg-gray-200 rounded-lg"></div>
+              <div className="w-[180px] h-[180px] animate-pulse bg-gray-100 rounded-2xl flex items-center justify-center">
+                <span className="text-gray-400 text-sm font-medium">Starting server...</span>
+              </div>
             )}
           </div>
 
-          <div className="text-sm text-gray-400 font-medium">100% Offline • Zero Internet • Secure</div>
+          <div className="text-xs text-gray-400 dark:text-gray-500 font-semibold tracking-wider uppercase relative z-10 flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
+            100% Offline • Zero Internet • Secure
+          </div>
         </div>
 
         {/* OCR Result & Manual Entry Form */}
-        <div className="glass p-8 rounded-3xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-y-auto">
-          <div className="flex bg-gray-100 dark:bg-gray-800 p-1 rounded-xl mb-6">
+        <div className="glass p-8 rounded-[32px] overflow-y-auto flex flex-col shadow-xl">
+          {/* Segmented Control */}
+          <div className="flex bg-white/40 dark:bg-black/20 p-1.5 rounded-2xl mb-8 border border-white/50 dark:border-white/5 relative">
+            <div className={`absolute top-1.5 bottom-1.5 w-[calc(50%-6px)] bg-white dark:bg-slate-700 rounded-xl shadow transition-all duration-300 ${activeTab === 'issue' ? 'left-1.5' : 'left-[calc(50%+4px)]'}`}></div>
             <button 
-              className={`flex-1 py-2.5 text-sm font-semibold rounded-lg transition-all ${activeTab === 'issue' ? 'bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow-sm' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'}`}
+              className={`flex-1 py-3 text-sm font-bold rounded-xl transition-all relative z-10 ${activeTab === 'issue' ? 'text-gray-900 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}
               onClick={() => setActiveTab('issue')}
             >
               Issue Book
             </button>
             <button 
-              className={`flex-1 py-2.5 text-sm font-semibold rounded-lg transition-all ${activeTab === 'return' ? 'bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow-sm' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'}`}
+              className={`flex-1 py-3 text-sm font-bold rounded-xl transition-all relative z-10 ${activeTab === 'return' ? 'text-gray-900 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}
               onClick={() => setActiveTab('return')}
             >
               Return Book
@@ -270,18 +279,18 @@ export function IssueReturn() {
           </div>
           
           {scannedImage && (
-            <div className="mb-6 p-4 rounded-xl bg-gray-50 dark:bg-slate-800/50 border border-gray-200 dark:border-gray-700">
-              <div className="flex gap-4">
-                <img src={scannedImage} alt="Scanned" className="w-24 h-24 object-cover rounded-lg border border-gray-300" />
+            <div className="mb-8 p-5 rounded-2xl bg-white/60 dark:bg-slate-800/60 border border-white/60 dark:border-white/10 shadow-sm backdrop-blur-md">
+              <div className="flex gap-5">
+                <img src={scannedImage} alt="Scanned" className="w-24 h-24 object-cover rounded-xl shadow-md border border-gray-100 dark:border-gray-700" />
                 <div className="flex-1">
-                  <h4 className="font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-2">
-                    {isProcessing ? <span className="animate-pulse">Running AI OCR...</span> : <><CheckCircle2 className="w-5 h-5 text-green-500"/> Data Extracted</>}
+                  <h4 className="font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2 mb-3">
+                    {isProcessing ? <span className="animate-pulse text-primary flex items-center gap-2"><div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin"></div> Running AI OCR...</span> : <><CheckCircle2 className="w-5 h-5 text-green-500 drop-shadow-sm"/> <span className="text-green-600 dark:text-green-400">Data Extracted</span></>}
                   </h4>
                   {!isProcessing && (
-                    <div className="mt-2 space-y-1 text-sm text-gray-600 dark:text-gray-400 font-mono">
-                      <p>Found ID: {extractedData.studentId}</p>
-                      {extractedData.studentName && <p>Found Name: {extractedData.studentName}</p>}
-                      <p>Found ISBN: {extractedData.bookIsbn}</p>
+                    <div className="space-y-1.5 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white/40 dark:bg-black/20 p-3 rounded-xl border border-white/30 dark:border-white/5">
+                      <p><span className="text-gray-400 dark:text-gray-500">ID:</span> {extractedData.studentId || <span className="text-gray-300 italic">Not found</span>}</p>
+                      {activeTab === 'issue' && <p><span className="text-gray-400 dark:text-gray-500">Name:</span> {extractedData.studentName || <span className="text-gray-300 italic">Not found</span>}</p>}
+                      <p><span className="text-gray-400 dark:text-gray-500">ISBN:</span> {extractedData.bookIsbn || <span className="text-gray-300 italic">Not found</span>}</p>
                     </div>
                   )}
                 </div>
@@ -289,70 +298,72 @@ export function IssueReturn() {
             </div>
           )}
 
-          <form onSubmit={handleTransaction} className="space-y-4">
-            <div>
-              <label className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 flex items-center gap-2"><User className="w-4 h-4"/> Student ID</label>
-              <input 
-                type="text" required
-                className="w-full px-4 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white/50 dark:bg-slate-800/50 focus:ring-2 focus:ring-primary outline-none transition-all"
-                value={extractedData.studentId || studentId} 
-                onChange={e => { setStudentId(e.target.value); setExtractedData(prev => ({...prev, studentId: ''})) }}
-                placeholder="Student Roll No / ID"
-              />
-            </div>
-            
-            {activeTab === 'issue' && (
+          <form onSubmit={handleTransaction} className="space-y-5 flex-1 flex flex-col">
+            <div className="space-y-5">
               <div>
-                <label className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 flex items-center gap-2"><User className="w-4 h-4"/> Student Name</label>
+                <label className="text-sm font-bold text-gray-700 dark:text-gray-300 mb-2 flex items-center gap-2"><User className="w-4 h-4 text-primary"/> Student ID</label>
                 <input 
                   type="text" required
-                  className="w-full px-4 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white/50 dark:bg-slate-800/50 focus:ring-2 focus:ring-primary outline-none transition-all"
-                  value={extractedData.studentName || studentName} 
-                  onChange={e => { setStudentName(e.target.value); setExtractedData(prev => ({...prev, studentName: ''})) }}
-                  placeholder="Student Name"
+                  className="premium-input"
+                  value={extractedData.studentId || studentId} 
+                  onChange={e => { setStudentId(e.target.value); setExtractedData(prev => ({...prev, studentId: ''})) }}
+                  placeholder="e.g. STU-1234"
                 />
               </div>
-            )}
+              
+              <div className={`transition-all duration-300 overflow-hidden ${activeTab === 'issue' ? 'max-h-24 opacity-100' : 'max-h-0 opacity-0'}`}>
+                <label className="text-sm font-bold text-gray-700 dark:text-gray-300 mb-2 flex items-center gap-2"><User className="w-4 h-4 text-primary"/> Student Name</label>
+                <input 
+                  type="text" required={activeTab === 'issue'}
+                  className="premium-input"
+                  value={extractedData.studentName || studentName} 
+                  onChange={e => { setStudentName(e.target.value); setExtractedData(prev => ({...prev, studentName: ''})) }}
+                  placeholder="e.g. John Doe"
+                />
+              </div>
 
-            <div>
-              <label className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 flex items-center gap-2"><BookIcon className="w-4 h-4"/> Book Identifier (ID/ISBN)</label>
-              <input 
-                type="text" required
-                list="books-datalist"
-                className="w-full px-4 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white/50 dark:bg-slate-800/50 focus:ring-2 focus:ring-primary outline-none transition-all"
-                value={extractedData.bookIsbn || bookId} 
-                onChange={e => { setBookId(e.target.value); setExtractedData(prev => ({...prev, bookIsbn: ''})) }}
-                placeholder="Select or enter Book ISBN / Local ID"
-              />
-              <datalist id="books-datalist">
-                {activeTab === 'issue' 
-                  ? availableBooks.map(b => (
-                      <option key={b.id} value={b.isbn || b.id.toString()}>
-                        {b.title} (Stock: {b.available_stock})
-                      </option>
-                    ))
-                  : allBooks.map(b => (
-                      <option key={b.id} value={b.isbn || b.id.toString()}>
-                        {b.title}
-                      </option>
-                    ))
-                }
-              </datalist>
+              <div>
+                <label className="text-sm font-bold text-gray-700 dark:text-gray-300 mb-2 flex items-center gap-2"><BookIcon className="w-4 h-4 text-primary"/> Book Identifier (ISBN/ID)</label>
+                <input 
+                  type="text" required
+                  list="books-datalist"
+                  className="premium-input"
+                  value={extractedData.bookIsbn || bookId} 
+                  onChange={e => { setBookId(e.target.value); setExtractedData(prev => ({...prev, bookIsbn: ''})) }}
+                  placeholder="Select or enter Book ISBN"
+                />
+                <datalist id="books-datalist">
+                  {activeTab === 'issue' 
+                    ? availableBooks.map(b => (
+                        <option key={b.id} value={b.isbn || b.id.toString()}>
+                          {b.title} (Stock: {b.available_stock})
+                        </option>
+                      ))
+                    : allBooks.map(b => (
+                        <option key={b.id} value={b.isbn || b.id.toString()}>
+                          {b.title}
+                        </option>
+                      ))
+                  }
+                </datalist>
+              </div>
             </div>
             
-            <button 
-              type="submit"
-              className="w-full bg-primary hover:bg-primary-dark text-white font-medium py-3 rounded-xl transition-colors flex justify-center items-center gap-2 mt-6 shadow-lg shadow-primary/30"
-            >
-              <Send className="w-5 h-5" />
-              {activeTab === 'issue' ? 'Issue Book Now' : 'Process Return'}
-            </button>
+            <div className="mt-auto pt-6">
+              <button 
+                type="submit"
+                className="w-full btn-gradient py-4 rounded-2xl flex justify-center items-center gap-2 text-lg"
+              >
+                <Send className="w-5 h-5" />
+                {activeTab === 'issue' ? 'Issue Book Now' : 'Process Return'}
+              </button>
+            </div>
           </form>
           
           {/* Debug Block */}
           {rawOcrText && (
-            <div className="mt-4 p-3 bg-gray-900 text-green-400 text-xs font-mono rounded-lg overflow-x-auto whitespace-pre-wrap max-h-40 overflow-y-auto">
-              <strong>[Debug] Raw OCR Text:</strong><br />
+            <div className="mt-6 p-4 bg-gray-900/90 text-green-400 text-xs font-mono rounded-2xl overflow-x-auto whitespace-pre-wrap max-h-40 overflow-y-auto border border-gray-700">
+              <strong className="text-white">_Debug Log: Raw OCR Output_</strong><br /><br />
               {rawOcrText}
             </div>
           )}
