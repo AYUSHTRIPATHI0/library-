@@ -1,0 +1,4 @@
+paddlepaddle
+paddleocr
+easyocr
+opencv-contrib-python
