@@ -6,4 +6,9 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   base: './', // Ensures relative paths for the production build in Electron
+  server: {
+    watch: {
+      ignored: ['**/ocr-env/**']
+    }
+  }
 })

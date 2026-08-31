@@ -26,4 +26,8 @@ release
 __pycache__/
 temp_ocr_image.jpg
 *.db
+ocr-env/
+venv/
+.venv/
+
 

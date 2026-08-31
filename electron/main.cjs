@@ -63,22 +63,13 @@ app.whenReady().then(() => {
     }
   });
 
-  // 3. Auto-detect & Auto-install missing Python OCR dependencies (PaddleOCR)
-  const { exec } = require('child_process');
-  exec('python -c "import paddleocr"', (error) => {
-    if (error) {
-      console.log('[Auto-Setup] PaddleOCR not found in Python. Auto-installing dependencies via pip...');
-      exec('python -m pip install paddlepaddle paddleocr easyocr', (instErr) => {
-        if (instErr) {
-          console.error('[Auto-Setup] Auto-installation failed:', instErr);
-        } else {
-          console.log('[Auto-Setup] PaddleOCR & EasyOCR installed successfully!');
-        }
-      });
-    } else {
-      console.log('[Auto-Setup] PaddleOCR is ready and installed!');
-    }
-  });
+  // 3. Python OCR is loaded ON-DEMAND only (not at startup) to save RAM.
+  // The ocr-env venv path is resolved once here for reuse in the IPC handler.
+  const fs = require('fs');
+  const venvPathLinux = path.join(__dirname, '..', 'ocr-env', 'bin', 'python3');
+  const venvPathWin = path.join(__dirname, '..', 'ocr-env', 'Scripts', 'python.exe');
+  global._ocrPythonExe = fs.existsSync(venvPathLinux) ? venvPathLinux : fs.existsSync(venvPathWin) ? venvPathWin : 'python3';
+  console.log('[OCR] Python executable resolved to:', global._ocrPythonExe);
 
   // 4. Expose Server Info (IP and Port) to the frontend via IPC
   ipcMain.handle('get-server-info', () => {
@@ -299,21 +290,29 @@ ipcMain.handle('export-csv', async () => {
   return { success: false, error: 'Cancelled' };
 });
 
-// IPC for Offline PaddleOCR
+// IPC for Offline PaddleOCR — spawns Python ONLY when called, kills after done
 ipcMain.handle('process-smart-ocr', async (event, base64Image) => {
   return new Promise((resolve) => {
     const { spawn } = require('child_process');
     
-    // In production, you would point to a bundled python environment
-    // For now, we assume python3 is installed.
     let scriptPath = path.join(__dirname, 'ocr.py');
     if (scriptPath.includes('app.asar')) {
       scriptPath = scriptPath.replace('app.asar', 'app.asar.unpacked');
     }
-    const pythonProcess = spawn('python', [scriptPath]);
+
+    // Use pre-resolved python path from startup
+    const localPythonExe = global._ocrPythonExe || 'python3';
+
+    const pythonProcess = spawn(localPythonExe, [scriptPath]);
     
     let resultData = '';
     
+    // Kill process if it hangs for more than 30 seconds
+    const killTimer = setTimeout(() => {
+      pythonProcess.kill();
+      resolve({ success: false, error: 'OCR timed out after 30 seconds' });
+    }, 30000);
+
     pythonProcess.stdout.on('data', (data) => {
       resultData += data.toString();
     });
@@ -323,6 +322,7 @@ ipcMain.handle('process-smart-ocr', async (event, base64Image) => {
     });
     
     pythonProcess.on('close', (code) => {
+      clearTimeout(killTimer);
       try {
         let jsonStr = resultData;
         if (resultData.includes('---JSON_START---')) {
@@ -332,6 +332,24 @@ ipcMain.handle('process-smart-ocr', async (event, base64Image) => {
           }
         }
         const parsed = JSON.parse(jsonStr);
+        
+        // --- Apply Auto-Correction Dictionary ---
+        if (parsed.success && parsed.data) {
+          try {
+            const corrections = db.prepare('SELECT wrong_text, correct_text FROM ocr_dictionary').all();
+            corrections.forEach(({ wrong_text, correct_text }) => {
+              if (parsed.data.studentName && parsed.data.studentName.includes(wrong_text)) {
+                parsed.data.studentName = parsed.data.studentName.split(wrong_text).join(correct_text);
+              }
+              if (parsed.data.studentId && parsed.data.studentId.includes(wrong_text)) {
+                parsed.data.studentId = parsed.data.studentId.split(wrong_text).join(correct_text);
+              }
+            });
+          } catch (dictErr) {
+             console.error('Error applying OCR dictionary:', dictErr);
+          }
+        }
+
         resolve(parsed);
       } catch (err) {
         console.error("Failed to parse Python OCR output:", resultData);
@@ -339,15 +357,38 @@ ipcMain.handle('process-smart-ocr', async (event, base64Image) => {
       }
     });
 
-    // Handle EPIPE if python exits prematurely
+    // Handle EPIPE: Python crashed before reading our data (likely OOM)
+    let epipeResolved = false;
     pythonProcess.stdin.on('error', (err) => {
-      console.error('Failed to write to python stdin:', err);
-      // resolve will be handled by 'close' event
+      console.error('Failed to write to python stdin (process likely crashed):', err.code);
+      if (!epipeResolved) {
+        epipeResolved = true;
+        clearTimeout(killTimer);
+        resolve({ success: false, error: 'Python OCR process crashed (possibly out of memory). Try switching to Tesseract WASM in Settings.' });
+      }
     });
 
     // Send image to Python script via stdin
     pythonProcess.stdin.write(base64Image);
     pythonProcess.stdin.end();
   });
+});
+
+// IPC to save OCR manual correction for machine learning
+ipcMain.handle('save-ocr-correction', async (event, { wrongText, correctText }) => {
+  if (!wrongText || !correctText || wrongText.trim() === correctText.trim()) return { success: false };
+  try {
+    const insertStmt = db.prepare('INSERT OR IGNORE INTO ocr_dictionary (wrong_text, correct_text) VALUES (?, ?)');
+    insertStmt.run(wrongText.trim(), correctText.trim());
+    
+    // If it exists but we want to update it (Optional, but IGNORE is safer to avoid looping corrections)
+    const updateStmt = db.prepare('UPDATE ocr_dictionary SET correct_text = ? WHERE wrong_text = ?');
+    updateStmt.run(correctText.trim(), wrongText.trim());
+
+    return { success: true };
+  } catch (error) {
+    console.error('Error saving OCR correction:', error);
+    return { success: false, error: error.message };
+  }
 });
 

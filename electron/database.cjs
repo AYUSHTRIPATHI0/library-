@@ -44,6 +44,12 @@ function setupDatabase() {
       fine INTEGER DEFAULT 0,
       FOREIGN KEY(book_id) REFERENCES books(id)
     );
+    
+    CREATE TABLE IF NOT EXISTS ocr_dictionary (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      wrong_text TEXT UNIQUE NOT NULL,
+      correct_text TEXT NOT NULL
+    );
   `);
 
   // Auto-setup: Insert default admin if no users exist

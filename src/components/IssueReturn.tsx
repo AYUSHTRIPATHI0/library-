@@ -11,6 +11,7 @@ export function IssueReturn() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [rawOcrText, setRawOcrText] = useState('');
   const [extractedData, setExtractedData] = useState({ studentId: '', studentName: '', validUpto: '', bookIsbn: '' });
+  const [originalOcrData, setOriginalOcrData] = useState({ studentId: '', studentName: '' }); // For auto-learning dictionary
   const [activeTab, setActiveTab] = useState<'issue' | 'return'>('issue');
 
   // Form State
@@ -140,6 +141,7 @@ export function IssueReturn() {
             validUpto: '',
             bookIsbn: foundBookIsbn
         });
+        setOriginalOcrData({ studentId: foundStudentId, studentName: foundStudentName });
       } else {
         // PaddleOCR (Python IPC) implementation
         const result = await ipcRenderer.invoke('process-smart-ocr', base64Image);
@@ -150,6 +152,10 @@ export function IssueReturn() {
             studentName: result.data.studentName || '',
             validUpto: result.data.validUpto || '',
             bookIsbn: result.data.bookIsbn || ''
+          });
+          setOriginalOcrData({
+            studentId: result.data.studentId || '',
+            studentName: result.data.studentName || ''
           });
         } else {
           console.error("PaddleOCR Error:", result?.error);
@@ -175,6 +181,14 @@ export function IssueReturn() {
     if (!currentStudentId || !currentBookIsbn) {
       alert("Student ID and Book ISBN are required!");
       return;
+    }
+
+    // AI Auto-Learning: Save manual corrections to the dictionary
+    if (originalOcrData.studentId && currentStudentId !== originalOcrData.studentId) {
+       ipcRenderer.invoke('save-ocr-correction', { wrongText: originalOcrData.studentId, correctText: currentStudentId });
+    }
+    if (originalOcrData.studentName && currentStudentName !== originalOcrData.studentName) {
+       ipcRenderer.invoke('save-ocr-correction', { wrongText: originalOcrData.studentName, correctText: currentStudentName });
     }
 
     try {
@@ -209,6 +223,7 @@ export function IssueReturn() {
       setBookId('');
       setScannedImage(null);
       setExtractedData({ studentId: '', studentName: '', validUpto: '', bookIsbn: '' });
+      setOriginalOcrData({ studentId: '', studentName: '' });
       setRawOcrText('');
 
     } catch (err) {
@@ -326,16 +341,14 @@ export function IssueReturn() {
               </div>
 
               <div>
-                <label className="text-sm font-bold text-gray-700 dark:text-gray-300 mb-2 flex items-center gap-2"><BookIcon className="w-4 h-4 text-primary"/> Book Identifier (ISBN/ID)</label>
-                <input 
-                  type="text" required
-                  list="books-datalist"
-                  className="premium-input"
-                  value={extractedData.bookIsbn || bookId} 
+              <label className="text-sm font-bold text-gray-700 dark:text-gray-300 mb-2 flex items-center gap-2"><BookIcon className="w-4 h-4 text-primary"/> Book Identifier (ISBN/ID)</label>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <select
+                  className="premium-input flex-1 bg-white dark:bg-slate-800"
+                  value={extractedData.bookIsbn || bookId}
                   onChange={e => { setBookId(e.target.value); setExtractedData(prev => ({...prev, bookIsbn: ''})) }}
-                  placeholder="Select or enter Book ISBN"
-                />
-                <datalist id="books-datalist">
+                >
+                  <option value="">-- Select from Library --</option>
                   {activeTab === 'issue' 
                     ? availableBooks.map(b => (
                         <option key={b.id} value={b.isbn || b.id.toString()}>
@@ -348,7 +361,16 @@ export function IssueReturn() {
                         </option>
                       ))
                   }
-                </datalist>
+                </select>
+                <div className="hidden sm:flex items-center justify-center text-xs font-bold text-gray-400">OR</div>
+                <input 
+                  type="text" required
+                  className="premium-input flex-1"
+                  value={extractedData.bookIsbn || bookId} 
+                  onChange={e => { setBookId(e.target.value); setExtractedData(prev => ({...prev, bookIsbn: ''})) }}
+                  placeholder="Scan/Enter ISBN manually"
+                />
+              </div>
               </div>
             </div>
             

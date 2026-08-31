@@ -4,25 +4,24 @@ import base64
 import os
 import re
 
-# Redirect stdout to stderr temporarily to avoid polluting JSON output
-original_stdout = sys.stdout
-sys.stdout = sys.stderr
-
-try:
-    from paddleocr import PaddleOCR
-    ocr = PaddleOCR(use_textline_orientation=True, lang='en')
-except Exception as e:
-    ocr = None
-    print(f"PaddleOCR import error: {e}", file=sys.stderr)
-
-try:
-    import easyocr
-    easy_reader = easyocr.Reader(['en'], gpu=False)
-except Exception as e:
-    easy_reader = None
-    print(f"EasyOCR import error: {e}", file=sys.stderr)
-
 def process_image(base64_str):
+    # --- Lazy-load OCR engines inside the function to avoid OOM on startup ---
+    ocr = None
+    easy_reader = None
+
+    try:
+        from paddleocr import PaddleOCR
+        ocr = PaddleOCR(use_textline_orientation=True, lang='en')
+    except Exception as e:
+        print(f"PaddleOCR import error: {e}", file=sys.stderr)
+
+    try:
+        import easyocr
+        easy_reader = easyocr.Reader(['en'], gpu=False)
+    except Exception as e:
+        print(f"EasyOCR import error: {e}", file=sys.stderr)
+
+
     if not ocr and not easy_reader:
         return {
             "success": False,
@@ -40,6 +39,32 @@ def process_image(base64_str):
         
         with open(img_path, "wb") as f:
             f.write(img_data)
+            
+        # --- Pre-processing (Point 1 & 3 implementation) ---
+        try:
+            import cv2
+            import numpy as np
+            
+            img = cv2.imread(img_path)
+            if img is not None:
+                # Region of Interest (Point 3): Crop slight borders to avoid background noise (5% from all sides)
+                h, w = img.shape[:2]
+                img = img[int(h*0.05):int(h*0.95), int(w*0.05):int(w*0.95)]
+                
+                # Grayscale
+                gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+                
+                # Denoising
+                gray = cv2.GaussianBlur(gray, (3, 3), 0)
+                
+                # High Contrast (CLAHE - Contrast Limited Adaptive Histogram Equalization)
+                clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8,8))
+                enhanced = clahe.apply(gray)
+                
+                # Save the preprocessed image back
+                cv2.imwrite(img_path, enhanced)
+        except Exception as cv_err:
+            print(f"OpenCV Preprocessing error: {cv_err}", file=sys.stderr)
             
         text_lines = []
         
@@ -129,16 +154,26 @@ def process_image(base64_str):
         }
 
 if __name__ == "__main__":
-    # Read base64 string from stdin
-    input_data = sys.stdin.read().strip()
+    def write_json(result):
+        try:
+            sys.stdout.write("---JSON_START---\n")
+            sys.stdout.write(json.dumps(result) + "\n")
+            sys.stdout.write("---JSON_END---\n")
+            sys.stdout.flush()
+        except Exception:
+            pass
+
+    try:
+        input_data = sys.stdin.read().strip()
+    except Exception:
+        input_data = ""
+
     if input_data:
-        result = process_image(input_data)
-        original_stdout.write("---JSON_START---\n")
-        original_stdout.write(json.dumps(result) + "\n")
-        original_stdout.write("---JSON_END---\n")
-        original_stdout.flush()
+        try:
+            result = process_image(input_data)
+        except Exception as crash:
+            result = {"success": False, "error": f"Python OCR crashed: {str(crash)}"}
+        write_json(result)
     else:
-        original_stdout.write("---JSON_START---\n")
-        original_stdout.write(json.dumps({"success": False, "error": "No input provided"}) + "\n")
-        original_stdout.write("---JSON_END---\n")
-        original_stdout.flush()
+        write_json({"success": False, "error": "No input provided"})
+
